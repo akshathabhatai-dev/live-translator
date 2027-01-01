@@ -188,6 +188,7 @@ def test_rate_limit_recovers_after_a_minute() -> None:
     [
         (httpx.Response(401, text="secret detail"), "rejected the API key"),
         (httpx.Response(402), "out of credit"),
+        (httpx.Response(403), "blocks one of the models"),
         (httpx.Response(429), "busy"),
         (httpx.Response(500), "error 500"),
         (httpx.ReadTimeout("slow"), "took too long"),

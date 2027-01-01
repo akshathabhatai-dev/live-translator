@@ -16,6 +16,7 @@ MAX_SPEECH_BYTES = 15_000_000
 MESSAGES = {
     401: "OpenRouter rejected the API key. Check OPENROUTER_API_KEY in .env.",
     402: "The OpenRouter account is out of credit.",
+    403: "OpenRouter blocks one of the models for this account. Choose another in .env.",
     429: "OpenRouter is busy. Wait a moment and try again.",
 }
 
@@ -33,7 +34,8 @@ class OpenRouter:
             base_url=settings.base_url,
             headers={"Authorization": f"Bearer {settings.api_key}"} if settings.api_key else {},
             timeout=httpx.Timeout(60, connect=10),
-            transport=transport,
+            # Retries only when connecting fails, before anything is sent or charged.
+            transport=transport or httpx.AsyncHTTPTransport(retries=3),
         )
 
     async def close(self) -> None:
