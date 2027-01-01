@@ -17,7 +17,7 @@ After changing `.env`, run step 2 again.
 | Step | Default model |
 |---|---|
 | Hear: speech to text | `microsoft/mai-transcribe-2.5` |
-| Translate | `anthropic/claude-haiku-5.5` |
+| Translate | `anthropic/claude-sonnet-5.6` |
 | Speak: text to speech | `google/gemini-3.8-flash-lite-tts` |
 
 Each result is shown as soon as it is ready, with the time it took. Change the models in `.env`.

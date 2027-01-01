@@ -4,9 +4,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App';
 import { type Config, loadConfig, type TurnEvent, translateTurn } from './api';
 import { startRecording } from './recorder';
+import { restSpeaker, speakerReady, wakeSpeaker } from './speaker';
 
 vi.mock('./api');
 vi.mock('./recorder');
+vi.mock('./speaker');
 
 const config: Config = {
   ready: true,
@@ -29,6 +31,7 @@ function answer(...events: TurnEvent[]) {
 beforeEach(() => {
   finish.mockResolvedValue(wav);
   vi.mocked(loadConfig).mockResolvedValue(config);
+  vi.mocked(speakerReady).mockResolvedValue();
   vi.mocked(startRecording).mockResolvedValue({ finish, cancel: vi.fn() });
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   URL.createObjectURL = vi.fn(() => 'blob:voice');
@@ -62,6 +65,43 @@ test('a turn shows both captions, the times, and plays the voice', async () => {
   expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
   expect(vi.mocked(translateTurn).mock.lastCall?.slice(0, 3)).toEqual([wav, 'en', 'hi']);
   expect((await button(/Play again/)).disabled).toBe(false);
+});
+
+test('the voice and its replay both wait for the speaker to wake', async () => {
+  let wake = () => {};
+  vi.mocked(speakerReady).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        wake = resolve;
+      }),
+  );
+  answer({ type: 'speech', audio: 'UklGRg==', mime: 'audio/wav', ms: 1 });
+  const play = vi.mocked(HTMLMediaElement.prototype.play);
+  render(<App />);
+  await userEvent.click(await button(/Speak English/));
+  expect(wakeSpeaker).not.toHaveBeenCalled();
+  await userEvent.click(await button(/Tap to finish/));
+  const again = await button(/Play again/);
+  await vi.waitFor(() => expect(again.disabled).toBe(false));
+  expect(wakeSpeaker).toHaveBeenCalledOnce();
+  expect(play).not.toHaveBeenCalled();
+  await act(async () => wake());
+  expect(play).toHaveBeenCalledOnce();
+
+  await userEvent.click(again);
+  expect(wakeSpeaker).toHaveBeenCalledTimes(2);
+  expect(play).toHaveBeenCalledOnce();
+  await act(async () => wake());
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test('the speaker rests when there is nothing to say', async () => {
+  answer({ type: 'error', message: 'stop' });
+  render(<App />);
+  await userEvent.click(await button(/Speak English/));
+  vi.mocked(restSpeaker).mockClear();
+  await userEvent.click(await button(/Tap to finish/));
+  await vi.waitFor(() => expect(restSpeaker).toHaveBeenCalled());
 });
 
 test('the right speaker translates the other way', async () => {

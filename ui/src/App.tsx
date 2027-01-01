@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Config, loadConfig, type TurnEvent, translateTurn } from './api';
 import { Person, type PersonState } from './Person';
 import { type Recording, startRecording } from './recorder';
+import { restSpeaker, speakerReady, wakeSpeaker } from './speaker';
 import { Timings } from './Timings';
 
 type Side = 0 | 1;
@@ -37,17 +38,31 @@ export function App() {
     return () => {
       recording.current?.cancel();
       request.current?.abort();
+      restSpeaker();
     };
   }, []);
 
   useEffect(() => {
     if (!voice) return;
-    // If the browser blocks sound here, the replay button still works.
-    player.current?.play()?.catch(() => {});
-    return () => URL.revokeObjectURL(voice);
+    let current = true;
+    speakerReady().then(() => {
+      // If the browser blocks sound here, the replay button still works.
+      if (current) player.current?.play()?.catch(() => {});
+    });
+    return () => {
+      current = false;
+      URL.revokeObjectURL(voice);
+    };
   }, [voice]);
 
+  const replay = async () => {
+    wakeSpeaker();
+    await speakerReady();
+    player.current?.play()?.catch(() => {});
+  };
+
   const start = async (speaker: Side) => {
+    restSpeaker();
     setError('');
     setVoice('');
     setSeconds(0);
@@ -70,6 +85,8 @@ export function App() {
       setTurn((now) => now && { ...now, ...change(now) });
     update(() => ({ phase: 'working' }));
     request.current = new AbortController();
+    wakeSpeaker();
+    let spoken = false;
     try {
       const wav = await current.finish();
       await translateTurn(
@@ -86,13 +103,17 @@ export function App() {
             ...(event.type === 'transcript' && { transcript: event.text }),
             ...(event.type === 'translation' && { translation: event.text }),
           }));
-          if (event.type === 'speech') setVoice(speechUrl(event));
+          if (event.type === 'speech') {
+            spoken = true;
+            setVoice(speechUrl(event));
+          }
         },
         request.current.signal,
       );
     } catch (reason) {
       if (!request.current.signal.aborted) setError((reason as Error).message);
     }
+    if (!spoken) restSpeaker();
     update(() => ({ phase: 'done' }));
   }, [turn, languages]);
 
@@ -161,11 +182,11 @@ export function App() {
           {notice}
         </p>
         <Timings times={turn?.times ?? []} working={turn?.phase === 'working'} />
-        <button type="button" disabled={!voice} onClick={() => player.current?.play()}>
+        <button type="button" disabled={!voice} onClick={replay}>
           Play again
         </button>
         {/* biome-ignore lint/a11y/useMediaCaption: the caption is shown in large text above */}
-        <audio ref={player} src={voice || undefined} />
+        <audio ref={player} src={voice || undefined} onEnded={restSpeaker} />
       </footer>
     </>
   );

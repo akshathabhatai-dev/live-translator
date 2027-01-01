@@ -25,4 +25,6 @@ See the `run-and-test` skill. App: <http://localhost:4210>
 - The browser converts every recording to 16 kHz mono WAV, and the server accepts nothing else.
 - Browsers allow the microphone only on `localhost` or HTTPS, so the e2e service shares `web-fake`'s network.
 - The translation model always reasons. `TRANSLATE_EFFORT=minimal` keeps it fast.
+- Speakers swallow the first word if they are asleep. `speaker.ts` wakes them before the voice plays, so start sound through it.
+- Check translations for meaning after changing `TRANSLATE_MODEL` or the prompt: models mix up "me" and "you", especially into Indian languages.
 - There is no login. Before putting this online, add one, plus a spending limit per user.

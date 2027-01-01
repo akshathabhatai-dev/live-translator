@@ -101,7 +101,10 @@ def test_openrouter_receives_the_right_requests() -> None:
     assert base64.b64decode(stt["input_audio"]["data"]) == wav
     assert (stt["model"], stt["language"]) == ("stt", "en")
     assert chat["model"] == "chat"
-    assert "English to Hindi" in chat["messages"][0]["content"]
+    prompt = chat["messages"][0]["content"]
+    assert "said in English" in prompt
+    assert "same thing in Hindi" in prompt
+    assert "Keep who is who" in prompt
     assert chat["messages"][1] == {"role": "user", "content": "Good morning"}
     assert tts == {"model": "tts", "input": "सुप्रभात", "voice": "Kore", "response_format": "wav"}
 
