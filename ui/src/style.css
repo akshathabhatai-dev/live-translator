@@ -1,0 +1,185 @@
+:root {
+  --night: #14315c;
+  --sun: #ffc94d;
+  --ink: #1b1400;
+  --stop: #b3122a;
+  font-family: system-ui, "Nirmala UI", "Noto Sans", "Yu Gothic UI", sans-serif;
+  color: var(--ink);
+  background: #fff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+p,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+#root {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+header,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem clamp(1rem, 3vw, 2.5rem);
+}
+
+h1 {
+  font-size: 1.25rem;
+}
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.person {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 1.5rem;
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background: var(--back);
+  color: var(--text);
+}
+
+/* Each button wears the other person's colour: that is where the words go. */
+.night {
+  --back: var(--night);
+  --text: #fff;
+  --button: var(--sun);
+  --button-text: var(--ink);
+}
+
+.sun {
+  --back: var(--sun);
+  --text: var(--ink);
+  --button: var(--night);
+  --button-text: #fff;
+}
+
+.language {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+
+button,
+select {
+  font: inherit;
+  min-height: 44px;
+  border-radius: 6px;
+}
+
+select {
+  max-width: 100%;
+  padding: 0 0.75rem;
+  color: inherit;
+  background: var(--back);
+  border: 2px solid currentColor;
+}
+
+.caption {
+  align-self: center;
+  min-height: 2.8em;
+  font-size: clamp(1.75rem, 4.2vw, 4rem);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.caption[data-long] {
+  font-size: clamp(1.25rem, 2.4vw, 2.25rem);
+}
+
+.caption.spoken {
+  font-weight: 400;
+}
+
+button {
+  padding: 0 1.25rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--night);
+  border: 0;
+  cursor: pointer;
+}
+
+.talk {
+  min-height: 5rem;
+  font-size: 1.35rem;
+  color: var(--button-text);
+  background: var(--button);
+}
+
+.talk.recording {
+  color: #fff;
+  background: var(--stop);
+  box-shadow: 0 0 0 4px #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+button:disabled,
+select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+footer button:focus-visible,
+.talk:focus-visible {
+  outline-color: var(--text, var(--night));
+}
+
+footer {
+  min-height: 4.5rem;
+}
+
+.notice {
+  flex: 1 1 20rem;
+  font-weight: 600;
+  color: var(--stop);
+}
+
+.timings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.timings b {
+  display: inline-block;
+  min-width: 3.2em;
+}
+
+.timings .active {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+
+@media (max-width: 640px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+  .person {
+    gap: 0.75rem;
+  }
+}

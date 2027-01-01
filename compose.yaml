@@ -1,0 +1,68 @@
+name: live-translator
+
+services:
+  web:
+    build: { context: ., target: prod }
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:${WEB_PORT:-4210}:8000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  api-test:
+    build: { context: ., target: api-test }
+    profiles: [test]
+
+  ui-test:
+    build: { context: ., target: ui }
+    profiles: [test]
+
+  # The same production image, talking to a fake OpenRouter: tests cost nothing.
+  web-fake:
+    build: { context: ., target: prod }
+    profiles: [test]
+    environment:
+      OPENROUTER_API_KEY: not-a-real-key
+      OPENROUTER_BASE_URL: http://fake-openrouter:9000
+      ALLOWED_HOSTS: localhost,127.0.0.1,site.test
+    depends_on:
+      fake-openrouter:
+        condition: service_healthy
+
+  fake-openrouter:
+    image: python:3.13-slim
+    profiles: [test]
+    user: nobody
+    command: ["python", "-u", "/fake.py"]
+    volumes:
+      - ./e2e/fake_openrouter.py:/fake.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9000/')"]
+      interval: 5s
+      start_period: 10s
+      start_interval: 1s
+
+  # Shares web-fake's network, because browsers allow the microphone on localhost only.
+  e2e:
+    build: ./e2e
+    profiles: [test]
+    network_mode: service:web-fake
+    depends_on:
+      web-fake:
+        condition: service_healthy
+
+  site-checks:
+    build: ./site-checks
+    profiles: [test]
+    environment:
+      BASE_URL: http://site.test:8000
+      CHECK_COOKIE: ${CHECK_COOKIE:-}
+    links:
+      - web-fake:site.test
+    depends_on:
+      web-fake:
+        condition: service_healthy

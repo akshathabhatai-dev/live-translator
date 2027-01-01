@@ -1,0 +1,122 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { App } from './App';
+import { type Config, loadConfig, type TurnEvent, translateTurn } from './api';
+import { startRecording } from './recorder';
+
+vi.mock('./api');
+vi.mock('./recorder');
+
+const config: Config = {
+  ready: true,
+  maxSeconds: 30,
+  languages: [
+    { code: 'en', name: 'English', native: 'English' },
+    { code: 'hi', name: 'Hindi', native: 'हिन्दी' },
+    { code: 'fr', name: 'French', native: 'Français' },
+  ],
+};
+const wav = new Blob(['x']);
+const finish = vi.fn();
+
+function answer(...events: TurnEvent[]) {
+  vi.mocked(translateTurn).mockImplementation(async (_wav, _from, _to, onEvent) => {
+    for (const event of events) onEvent(event);
+  });
+}
+
+beforeEach(() => {
+  finish.mockResolvedValue(wav);
+  vi.mocked(loadConfig).mockResolvedValue(config);
+  vi.mocked(startRecording).mockResolvedValue({ finish, cancel: vi.fn() });
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  URL.createObjectURL = vi.fn(() => 'blob:voice');
+  URL.revokeObjectURL = vi.fn();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const button = (name: RegExp) => screen.findByRole<HTMLButtonElement>('button', { name });
+
+test('a turn shows both captions, the times, and plays the voice', async () => {
+  answer(
+    { type: 'transcript', text: 'Good morning', ms: 640 },
+    { type: 'translation', text: 'सुप्रभात', ms: 410 },
+    { type: 'speech', audio: 'UklGRg==', mime: 'audio/wav', ms: 900 },
+  );
+  render(<App />);
+  await userEvent.click(await button(/Speak English/));
+  expect((await button(/Speak Hindi/)).disabled).toBe(true);
+  await userEvent.click(await button(/Tap to finish/));
+
+  expect((await screen.findByText('सुप्रभात')).lang).toBe('hi');
+  expect(screen.getByText('Good morning').lang).toBe('en');
+  expect(screen.getByText('0.6 s')).toBeTruthy();
+  expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+  expect(vi.mocked(translateTurn).mock.lastCall?.slice(0, 3)).toEqual([wav, 'en', 'hi']);
+  expect((await button(/Play again/)).disabled).toBe(false);
+});
+
+test('the right speaker translates the other way', async () => {
+  answer({ type: 'error', message: 'stop' });
+  render(<App />);
+  await userEvent.click(await button(/Speak Hindi/));
+  await userEvent.click(await button(/Tap to finish/));
+  expect(vi.mocked(translateTurn).mock.lastCall?.slice(1, 3)).toEqual(['hi', 'en']);
+});
+
+test('captions stay when only the voice fails, and another turn is possible', async () => {
+  answer(
+    { type: 'transcript', text: 'Hello', ms: 1 },
+    { type: 'translation', text: 'नमस्ते', ms: 1 },
+    { type: 'error', message: 'The voice failed.' },
+  );
+  render(<App />);
+  await userEvent.click(await button(/Speak English/));
+  await userEvent.click(await button(/Tap to finish/));
+  expect((await screen.findByRole('alert')).textContent).toBe('The voice failed.');
+  expect(screen.getByText('नमस्ते')).toBeTruthy();
+  expect((await button(/Speak English/)).disabled).toBe(false);
+});
+
+test('picking the other language swaps the two', async () => {
+  render(<App />);
+  await button(/Speak English/);
+  const left = screen.getByLabelText<HTMLSelectElement>('Left speaker', { selector: 'select' });
+  const right = screen.getByLabelText<HTMLSelectElement>('Right speaker', { selector: 'select' });
+  await userEvent.selectOptions(left, 'hi');
+  expect([left.value, right.value]).toEqual(['hi', 'en']);
+  await userEvent.selectOptions(right, 'fr');
+  expect([left.value, right.value]).toEqual(['hi', 'fr']);
+});
+
+test('a blocked microphone is explained', async () => {
+  vi.mocked(startRecording).mockRejectedValue(new Error('The microphone is blocked.'));
+  render(<App />);
+  await userEvent.click(await button(/Speak English/));
+  expect((await screen.findByRole('alert')).textContent).toBe('The microphone is blocked.');
+  expect((await button(/Speak English/)).disabled).toBe(false);
+});
+
+test('without a key the buttons are off and the fix is shown', async () => {
+  vi.mocked(loadConfig).mockResolvedValue({ ...config, ready: false });
+  render(<App />);
+  expect((await button(/Speak English/)).disabled).toBe(true);
+  expect(screen.getByRole('alert').textContent).toContain('OPENROUTER_API_KEY');
+});
+
+test('recording stops by itself at the limit', async () => {
+  answer({ type: 'error', message: 'stop' });
+  vi.useFakeTimers();
+  render(<App />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(screen.getByRole('button', { name: /Speak English/ }));
+  await act(() => vi.advanceTimersByTimeAsync(29_000));
+  expect(finish).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(finish).toHaveBeenCalledOnce();
+});
