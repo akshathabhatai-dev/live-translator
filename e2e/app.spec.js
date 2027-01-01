@@ -17,6 +17,15 @@ test('a spoken turn is heard, translated and played, in both directions', async 
   await page.getByRole('button', { name: 'Speak English' }).click();
   const finish = page.getByRole('button', { name: /Tap to finish/ });
   await expect(finish).toContainText('0:02');
+  // The fake microphone beeps, so real sound must show as tall bars.
+  const tallest = (side) =>
+    page
+      .getByRole('region', { name: side })
+      .locator('.sound, .later')
+      .evaluateAll((paths) =>
+        Math.max(0, ...paths.map((path) => (path.getAttribute('d') ? path.getBBox().height : 0))),
+      );
+  await expect.poll(() => tallest('Left speaker')).toBeGreaterThan(10);
   await expectAccessible(page);
   await finish.click();
 
@@ -28,6 +37,8 @@ test('a spoken turn is heard, translated and played, in both directions', async 
     .poll(() => page.locator('audio').evaluate((audio) => audio.played.length && audio.error === null))
     .toBeTruthy();
   await expectAccessible(page);
+
+  expect(await tallest('Right speaker')).toBeGreaterThan(10);
 
   await page.getByRole('button', { name: 'Speak Hindi' }).click();
   await expect(finish).toContainText('0:01');

@@ -1,11 +1,20 @@
 :root {
-  --night: #14315c;
+  --base: #0f1f3d;
+  --panel: #172b52;
+  --line: #34497a;
+  --text: #eef3fc;
+  --quiet: #b3c1de;
   --sun: #ffc94d;
-  --ink: #1b1400;
-  --stop: #b3122a;
-  font-family: system-ui, "Nirmala UI", "Noto Sans", "Yu Gothic UI", sans-serif;
-  color: var(--ink);
-  background: #fff;
+  --sky: #9bd0ff;
+  --stop: #a3122a;
+  color-scheme: dark;
+  font-family:
+    "Anek Latin Variable", "Anek Devanagari Variable", "Anek Kannada Variable",
+    "Anek Tamil Variable", "Anek Telugu Variable", system-ui, "Yu Gothic UI", sans-serif;
+  font-size: 106.25%;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--base);
 }
 
 * {
@@ -22,165 +31,391 @@ ol {
 
 #root {
   min-height: 100dvh;
+  max-width: 110rem;
+  margin: 0 auto;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  gap: 1rem;
+  padding: 1rem clamp(0.75rem, 2vw, 2rem);
 }
 
-header,
-footer {
+header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1.5rem;
-  padding: 0.75rem clamp(1rem, 3vw, 2.5rem);
+  gap: 0.25rem 0.75rem;
+}
+
+header p {
+  margin-left: auto;
+  color: var(--quiet);
 }
 
 h1 {
-  font-size: 1.25rem;
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 main {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-}
-
-.person {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 1.5rem;
-  min-width: 0;
-  padding: clamp(1rem, 3vw, 2.5rem);
-  background: var(--back);
-  color: var(--text);
-}
-
-/* Each button wears the other person's colour: that is where the words go. */
-.night {
-  --back: var(--night);
-  --text: #fff;
-  --button: var(--sun);
-  --button-text: var(--ink);
+  gap: 1rem;
 }
 
 .sun {
-  --back: var(--sun);
-  --text: var(--ink);
-  --button: var(--night);
-  --button-text: #fff;
+  --voice: var(--sun);
+  --ink: #1b1400;
+}
+
+.sky {
+  --voice: var(--sky);
+  --ink: #071a33;
+}
+
+/* The panel holding the words fills with its voice's colour. */
+.person {
+  --mark: var(--voice);
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 1rem;
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.75rem);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  transition:
+    background-color 0.25s,
+    color 0.25s;
+}
+
+.person.lit {
+  --mark: var(--ink);
+  --quiet: var(--ink);
+  color: var(--ink);
+  color-scheme: light;
+  background: var(--voice);
+  border-color: var(--voice);
 }
 
 .language {
   display: grid;
-  gap: 0.35rem;
   justify-items: start;
+}
+
+.language label {
+  color: var(--quiet);
+}
+
+.sky .language {
+  justify-items: end;
 }
 
 button,
 select {
   font: inherit;
   min-height: 44px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 select {
+  field-sizing: content;
   max-width: 100%;
-  padding: 0 0.75rem;
+  margin: 0 -0.4rem;
+  padding: 0 0.25rem;
+  font-size: 1.35rem;
+  font-weight: 600;
   color: inherit;
-  background: var(--back);
-  border: 2px solid currentColor;
+  background-color: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+option {
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--panel);
+}
+
+.words {
+  display: grid;
+  align-content: center;
+  min-height: 7.5rem;
 }
 
 .caption {
-  align-self: center;
-  min-height: 2.8em;
-  font-size: clamp(1.75rem, 4.2vw, 4rem);
+  font-size: clamp(1.75rem, 3.5vw, 3.5rem);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.3;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 
 .caption[data-long] {
-  font-size: clamp(1.25rem, 2.4vw, 2.25rem);
+  font-size: clamp(1.3rem, 2.3vw, 2.25rem);
 }
 
 .caption.spoken {
-  font-weight: 400;
+  font-size: clamp(1.35rem, 2.3vw, 2.25rem);
+  font-weight: 450;
+}
+
+.caption.spoken[data-long] {
+  font-size: clamp(1.15rem, 1.7vw, 1.6rem);
+}
+
+.hint {
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+}
+
+.waveform {
+  display: block;
+  width: 100%;
+  height: 3.5rem;
+}
+
+.waveform path {
+  stroke: var(--mark);
+  stroke-width: 2.5;
+}
+
+.waveform .rail {
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+.waveform .later {
+  opacity: 0.4;
 }
 
 button {
   padding: 0 1.25rem;
   font-weight: 600;
-  color: #fff;
-  background: var(--night);
-  border: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
   cursor: pointer;
 }
 
 .talk {
-  min-height: 5rem;
+  min-height: 4.25rem;
   font-size: 1.35rem;
-  color: var(--button-text);
-  background: var(--button);
+  color: var(--ink);
+  background: var(--voice);
+  border: 0;
 }
 
-.talk.recording {
+.lit .talk {
   color: #fff;
+  background: var(--ink);
+}
+
+.lit .talk.recording {
   background: var(--stop);
-  box-shadow: 0 0 0 4px #fff;
-  font-variant-numeric: tabular-nums;
+}
+
+.swap {
+  position: absolute;
+  top: 1.25rem;
+  left: 50%;
+  z-index: 1;
+  width: 3.25rem;
+  height: 3.25rem;
+  padding: 0;
+  translate: -50% 0;
+  background: var(--base);
+  border-radius: 50%;
+}
+
+.swap svg {
+  display: block;
+  width: 1.5rem;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 button:disabled,
-button[aria-disabled="true"],
+button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* It sits on both panels, so it must stay solid. */
+.swap[aria-disabled="true"] {
+  opacity: 1;
+  color: var(--line);
+}
+
 select:disabled {
-  opacity: 0.55;
+  opacity: 1;
   cursor: default;
 }
 
 :focus-visible {
-  outline: 3px solid currentColor;
-  outline-offset: 4px;
-}
-
-footer button:focus-visible,
-.talk:focus-visible {
-  outline-color: var(--text, var(--night));
+  outline: 3px solid var(--mark, var(--text));
+  outline-offset: 3px;
 }
 
 footer {
-  min-height: 4.5rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.5rem 2rem;
 }
 
 .notice {
-  flex: 1 1 20rem;
+  grid-column: 1 / -1;
+  min-height: 1.5em;
+  font-size: 1.1rem;
   font-weight: 600;
-  color: var(--stop);
+  color: #ffb3a8;
 }
 
-.timings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.5rem;
+.trace {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2rem;
+}
+
+.trace ol {
+  display: grid;
+  gap: 0.3rem;
   list-style: none;
-  font-variant-numeric: tabular-nums;
 }
 
-.timings b {
-  display: inline-block;
-  min-width: 3.2em;
+.trace li {
+  display: grid;
+  grid-template-columns: 5rem 15rem 1fr 4rem;
+  align-items: center;
+  gap: 0.75rem;
+  line-height: 1.4;
 }
 
-.timings .active {
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 6px;
+.trace b {
+  font-weight: 600;
 }
 
-@media (max-width: 640px) {
+.model {
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.track {
+  width: 100%;
+  height: 0.65rem;
+}
+
+.track .rail {
+  fill: var(--panel);
+}
+
+.track .bar {
+  fill: var(--text);
+}
+
+.active .bar {
+  opacity: 0.45;
+  animation: running 0.9s ease-in-out infinite alternate;
+}
+
+.from-sun li:first-child .bar,
+.from-sky li:last-child .bar {
+  fill: var(--sun);
+}
+
+.from-sky li:first-child .bar,
+.from-sun li:last-child .bar {
+  fill: var(--sky);
+}
+
+@keyframes running {
+  to {
+    opacity: 0.2;
+  }
+}
+
+.time {
+  text-align: right;
+}
+
+.total {
+  display: grid;
+  min-width: 5.5rem;
+  color: var(--quiet);
+}
+
+.total b {
+  font-size: 2rem;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+@media (max-width: 800px) {
   main {
     grid-template-columns: 1fr;
   }
+  header p {
+    margin-left: 0;
+  }
   .person {
+    gap: 0.5rem;
+  }
+  .words {
+    min-height: 4.5rem;
+  }
+  .sky .language {
+    justify-items: start;
+  }
+  /* Rests on the gap between the two stacked panels. */
+  .swap {
+    position: relative;
+    top: auto;
+    left: auto;
+    justify-self: end;
+    width: 44px;
+    height: 44px;
+    margin: calc((44px + 1rem) / -2) 1rem;
+    translate: none;
+  }
+  footer,
+  .trace {
+    grid-template-columns: 1fr;
     gap: 0.75rem;
+  }
+  .trace li {
+    grid-template-columns: 1fr auto;
+    gap: 0 0.75rem;
+  }
+  .model {
+    grid-row: 2;
+  }
+  .time {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .track {
+    grid-row: 2;
+    grid-column: 2;
+    width: 7rem;
+  }
+  .total {
+    grid-auto-flow: column;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .person {
+    transition: none;
+  }
+  .active .bar {
+    animation: none;
   }
 }

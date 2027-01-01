@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Config, loadConfig, type TurnEvent, translateTurn } from './api';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { type Config, loadConfig, translateTurn } from './api';
 import { Person, type PersonState } from './Person';
 import { type Recording, startRecording } from './recorder';
 import { restSpeaker, speakerReady, wakeSpeaker } from './speaker';
-import { Timings } from './Timings';
+import { BARS, loadSpeech, type Speech } from './speech';
+import { Trace } from './Trace';
 
 type Side = 0 | 1;
 const SIDES: Side[] = [0, 1];
 const other = (side: Side): Side => (side === 0 ? 1 : 0);
+
+/** Below this the server hears nothing either, so the microphone is probably muted. */
+const SILENCE = 0.01;
+const SILENCE_SECONDS = 2;
 
 interface Turn {
   speaker: Side;
@@ -17,18 +22,15 @@ interface Turn {
   times: number[];
 }
 
-function speechUrl(event: Extract<TurnEvent, { type: 'speech' }>): string {
-  const bytes = Uint8Array.from(atob(event.audio), (char) => char.charCodeAt(0));
-  return URL.createObjectURL(new Blob([bytes], { type: event.mime }));
-}
-
 export function App() {
   const [config, setConfig] = useState<Config>();
   const [languages, setLanguages] = useState<[string, string]>(['en', 'hi']);
   const [turn, setTurn] = useState<Turn>();
-  const [seconds, setSeconds] = useState(0);
+  const [levels, setLevels] = useState<number[]>([]);
   const [error, setError] = useState('');
-  const [voice, setVoice] = useState('');
+  const [speech, setSpeech] = useState<Speech>();
+  const [playing, setPlaying] = useState(false);
+  const [played, setPlayed] = useState(0);
   const recording = useRef<Recording>(undefined);
   const request = useRef<AbortController>(undefined);
   const player = useRef<HTMLAudioElement>(null);
@@ -43,7 +45,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!voice) return;
+    if (!speech) return;
     let current = true;
     speakerReady().then(() => {
       // If the browser blocks sound here, the replay button still works.
@@ -51,9 +53,29 @@ export function App() {
     });
     return () => {
       current = false;
-      URL.revokeObjectURL(voice);
+      URL.revokeObjectURL(speech.url);
     };
-  }, [voice]);
+  }, [speech]);
+
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const follow = () => {
+      const audio = player.current;
+      if (audio?.duration) setPlayed(audio.currentTime / audio.duration);
+      frame = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+
+  const clear = () => {
+    setError('');
+    setSpeech(undefined);
+    setPlaying(false);
+    setPlayed(0);
+    setLevels([]);
+  };
 
   const replay = async () => {
     wakeSpeaker();
@@ -63,9 +85,7 @@ export function App() {
 
   const start = async (speaker: Side) => {
     restSpeaker();
-    setError('');
-    setVoice('');
-    setSeconds(0);
+    clear();
     setTurn({ speaker, phase: 'starting', times: [] });
     try {
       recording.current = await startRecording(config?.maxSeconds ?? 30);
@@ -84,9 +104,10 @@ export function App() {
     const update = (change: (turn: Turn) => Partial<Turn>) =>
       setTurn((now) => now && { ...now, ...change(now) });
     update(() => ({ phase: 'working' }));
-    request.current = new AbortController();
+    const abort = new AbortController();
+    request.current = abort;
     wakeSpeaker();
-    let spoken = false;
+    let voice: { audio: string; mime: string } | undefined;
     try {
       const wav = await current.finish();
       await translateTurn(
@@ -103,48 +124,65 @@ export function App() {
             ...(event.type === 'transcript' && { transcript: event.text }),
             ...(event.type === 'translation' && { translation: event.text }),
           }));
-          if (event.type === 'speech') {
-            spoken = true;
-            setVoice(speechUrl(event));
-          }
+          if (event.type === 'speech') voice = event;
         },
-        request.current.signal,
+        abort.signal,
       );
+      if (voice) setSpeech(await loadSpeech(voice.audio, voice.mime));
     } catch (reason) {
-      if (!request.current.signal.aborted) setError((reason as Error).message);
+      if (!abort.signal.aborted) setError((reason as Error).message);
     }
-    if (!spoken) restSpeaker();
+    if (!voice) restSpeaker();
     update(() => ({ phase: 'done' }));
   }, [turn, languages]);
 
+  const limit = config?.maxSeconds ?? 30;
+  const barMs = (limit * 1000) / BARS;
   const isRecording = turn?.phase === 'recording';
   useEffect(() => {
     if (!isRecording) return;
-    const timer = setInterval(() => setSeconds((now) => now + 1), 1000);
+    const timer = setInterval(() => {
+      const level = recording.current?.level() ?? 0;
+      setLevels((now) => [...now, level]);
+    }, barMs);
     return () => clearInterval(timer);
-  }, [isRecording]);
+  }, [isRecording, barMs]);
 
-  const limit = config?.maxSeconds ?? 30;
   useEffect(() => {
-    if (isRecording && seconds >= limit) finish();
-  }, [isRecording, seconds, limit, finish]);
+    if (isRecording && levels.length >= BARS) finish();
+  }, [isRecording, levels, finish]);
 
-  const choose = (side: Side, code: string) => {
-    setTurn(undefined);
-    setVoice('');
-    setLanguages((now) => {
-      // Picking the other person's language swaps the two.
-      const theirs = now[other(side)] === code ? now[side] : now[other(side)];
-      return side === 0 ? [code, theirs] : [theirs, code];
-    });
-  };
+  const seconds = Math.floor((levels.length * barMs) / 1000);
+  const silent = seconds >= SILENCE_SECONDS && levels.every((level) => level < SILENCE);
 
   const busy = turn !== undefined && turn.phase !== 'done';
 
+  const choose = (next: [string, string]) => {
+    if (busy) return;
+    setTurn(undefined);
+    clear();
+    setLanguages(next);
+  };
+
+  const pick = (side: Side, code: string) => {
+    // Picking the other person's language swaps the two.
+    const theirs = languages[other(side)] === code ? languages[side] : languages[other(side)];
+    choose(side === 0 ? [code, theirs] : [theirs, code]);
+  };
+
   const stateOf = (side: Side): PersonState => {
     if (!busy) return 'idle';
-    if (turn.speaker !== side) return 'waiting';
-    return turn.phase === 'recording' ? 'recording' : 'waiting';
+    return turn.speaker === side && turn.phase === 'recording' ? 'recording' : 'waiting';
+  };
+
+  const hintFor = (side: Side): string | undefined => {
+    if (!turn && config?.ready) {
+      const name = config.languages.find((item) => item.code === languages[side])?.name;
+      return `Ready for ${name}, up to ${limit} seconds.`;
+    }
+    if (!busy || turn.speaker !== side || turn.phase === 'starting') return;
+    if (turn.phase === 'working') return 'Writing down what you said…';
+    return silent ? 'No sound yet. Is your microphone muted?' : 'Listening…';
   };
 
   const notice =
@@ -155,38 +193,74 @@ export function App() {
   return (
     <>
       <header>
+        <img src="/icon.svg" alt="" width="36" height="36" />
         <h1>Live Translator</h1>
         <p>Tap, speak, tap again. The other person reads and hears it in their language.</p>
       </header>
       <main>
-        {SIDES.map((side) => (
-          <Person
-            key={side}
-            label={side === 0 ? 'Left speaker' : 'Right speaker'}
-            tone={side === 0 ? 'night' : 'sun'}
-            languages={config?.languages ?? []}
-            language={languages[side]}
-            onLanguage={(code) => choose(side, code)}
-            state={stateOf(side)}
-            disabled={!config?.ready}
-            seconds={seconds}
-            limit={limit}
-            caption={turn && (turn.speaker === side ? turn.transcript : turn.translation)}
-            spoke={turn?.speaker === side}
-            onTalk={() => (stateOf(side) === 'recording' ? finish() : start(side))}
-          />
-        ))}
+        {SIDES.map((side) => {
+          const spoke = turn?.speaker === side;
+          return (
+            <Fragment key={side}>
+              {side === 1 && (
+                <button
+                  type="button"
+                  className="swap"
+                  aria-label="Swap languages"
+                  aria-disabled={busy}
+                  onClick={() => choose([languages[1], languages[0]])}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" />
+                  </svg>
+                </button>
+              )}
+              <Person
+                label={side === 0 ? 'Left speaker' : 'Right speaker'}
+                voice={side === 0 ? 'sun' : 'sky'}
+                lit={turn !== undefined && spoke === !turn.translation}
+                languages={config?.languages ?? []}
+                language={languages[side]}
+                onLanguage={(code) => pick(side, code)}
+                state={stateOf(side)}
+                disabled={!config?.ready}
+                seconds={seconds}
+                limit={limit}
+                caption={turn && (spoke ? turn.transcript : turn.translation)}
+                hint={hintFor(side)}
+                spoke={spoke}
+                levels={spoke ? levels : turn ? (speech?.levels ?? []) : []}
+                played={spoke ? undefined : played}
+                onTalk={() => (stateOf(side) === 'recording' ? finish() : start(side))}
+              />
+            </Fragment>
+          );
+        })}
       </main>
       <footer>
         <p className="notice" role="alert">
           {notice}
         </p>
-        <Timings times={turn?.times ?? []} working={turn?.phase === 'working'} />
-        <button type="button" disabled={!voice} onClick={replay}>
+        <Trace
+          models={config?.models ?? []}
+          times={turn?.times ?? []}
+          working={turn?.phase === 'working'}
+          from={turn?.speaker === 1 ? 'sky' : 'sun'}
+        />
+        <button type="button" className="replay" disabled={!speech} onClick={replay}>
           Play again
         </button>
         {/* biome-ignore lint/a11y/useMediaCaption: the caption is shown in large text above */}
-        <audio ref={player} src={voice || undefined} onEnded={restSpeaker} />
+        <audio
+          ref={player}
+          src={speech?.url}
+          onPlay={() => setPlaying(true)}
+          onEnded={() => {
+            setPlaying(false);
+            setPlayed(1);
+            restSpeaker();
+          }}
+        />
       </footer>
     </>
   );

@@ -5,6 +5,7 @@ import io
 import json
 import math
 import struct
+import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -28,6 +29,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        time.sleep(0.2)  # So each step shows as running for a moment.
         if self.path == "/audio/transcriptions":
             with wave.open(io.BytesIO(base64.b64decode(body["input_audio"]["data"]))) as file:
                 seconds = file.getnframes() / file.getframerate()

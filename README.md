@@ -20,7 +20,7 @@ After changing `.env`, run step 2 again.
 | Translate | `anthropic/claude-sonnet-5.6` |
 | Speak: text to speech | `google/gemini-3.8-flash-lite-tts` |
 
-Each result is shown as soon as it is ready, with the time it took. Change the models in `.env`.
+Each result is shown as soon as it is ready, with a timeline of how long each step took. Change the models in `.env`.
 
 Languages: English, Hindi, Kannada, Tamil, Telugu, Spanish, French and Japanese.
 

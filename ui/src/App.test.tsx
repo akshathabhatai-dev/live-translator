@@ -5,14 +5,17 @@ import { App } from './App';
 import { type Config, loadConfig, type TurnEvent, translateTurn } from './api';
 import { startRecording } from './recorder';
 import { restSpeaker, speakerReady, wakeSpeaker } from './speaker';
+import { loadSpeech } from './speech';
 
 vi.mock('./api');
 vi.mock('./recorder');
 vi.mock('./speaker');
+vi.mock('./speech', async (original) => ({ ...(await original()), loadSpeech: vi.fn() }));
 
 const config: Config = {
   ready: true,
   maxSeconds: 30,
+  models: ['a/listen-1', 'b/translate-2', 'c/speak-3'],
   languages: [
     { code: 'en', name: 'English', native: 'English' },
     { code: 'hi', name: 'Hindi', native: 'हिन्दी' },
@@ -21,6 +24,7 @@ const config: Config = {
 };
 const wav = new Blob(['x']);
 const finish = vi.fn();
+const level = vi.fn();
 
 function answer(...events: TurnEvent[]) {
   vi.mocked(translateTurn).mockImplementation(async (_wav, _from, _to, onEvent) => {
@@ -30,11 +34,12 @@ function answer(...events: TurnEvent[]) {
 
 beforeEach(() => {
   finish.mockResolvedValue(wav);
+  level.mockReturnValue(0.5);
+  vi.mocked(loadSpeech).mockResolvedValue({ url: 'blob:voice', levels: [0.2, 0.8] });
   vi.mocked(loadConfig).mockResolvedValue(config);
   vi.mocked(speakerReady).mockResolvedValue();
-  vi.mocked(startRecording).mockResolvedValue({ finish, cancel: vi.fn() });
+  vi.mocked(startRecording).mockResolvedValue({ finish, level, cancel: vi.fn() });
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-  URL.createObjectURL = vi.fn(() => 'blob:voice');
   URL.revokeObjectURL = vi.fn();
 });
 
@@ -62,6 +67,8 @@ test('a turn shows both captions, the times, and plays the voice', async () => {
   expect((await screen.findByText('सुप्रभात')).lang).toBe('hi');
   expect(screen.getByText('Good morning').lang).toBe('en');
   expect(screen.getByText('0.6 s')).toBeTruthy();
+  expect(screen.getByText('translate-2')).toBeTruthy();
+  expect(screen.getByText('Total').parentElement?.textContent).toBe('Total1.9 s');
   expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
   expect(vi.mocked(translateTurn).mock.lastCall?.slice(0, 3)).toEqual([wav, 'en', 'hi']);
   expect((await button(/Play again/)).disabled).toBe(false);
@@ -135,6 +142,53 @@ test('picking the other language swaps the two', async () => {
   expect([left.value, right.value]).toEqual(['hi', 'en']);
   await userEvent.selectOptions(right, 'fr');
   expect([left.value, right.value]).toEqual(['hi', 'fr']);
+});
+
+test('the swap button switches the languages, but not during a turn', async () => {
+  render(<App />);
+  await button(/Speak English/);
+  const swap = await button(/Swap languages/);
+  const left = screen.getByLabelText<HTMLSelectElement>('Left speaker', { selector: 'select' });
+  await userEvent.click(swap);
+  expect(left.value).toBe('hi');
+  await userEvent.click(await button(/Speak Hindi/));
+  await userEvent.click(swap);
+  expect(left.value).toBe('hi');
+});
+
+test('the colour moves from the speaker to the listener with the words', async () => {
+  let send: (event: TurnEvent) => void = () => {};
+  vi.mocked(translateTurn).mockImplementation((_wav, _from, _to, onEvent) => {
+    send = onEvent;
+    return new Promise(() => {});
+  });
+  render(<App />);
+  const lit = () =>
+    screen
+      .getAllByRole('region', { name: /speaker/ })
+      .map((panel) => panel.classList.contains('lit'));
+  await userEvent.click(await button(/Speak English/));
+  expect(lit()).toEqual([true, false]);
+  await userEvent.click(await button(/Tap to finish/));
+  act(() => send({ type: 'transcript', text: 'Hi', ms: 1 }));
+  expect(lit()).toEqual([true, false]);
+  act(() => send({ type: 'translation', text: 'नमस्ते', ms: 1 }));
+  expect(lit()).toEqual([false, true]);
+});
+
+test.each([
+  [0, 'No sound yet. Is your microphone muted?'],
+  [0.2, 'Listening…'],
+])('a microphone level of %s shows "%s"', async (sound, hint) => {
+  level.mockReturnValue(sound);
+  vi.useFakeTimers();
+  render(<App />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(screen.getByRole('button', { name: /Speak English/ }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText('Listening…')).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(2_200));
+  expect(screen.getByText(hint)).toBeTruthy();
 });
 
 test('a blocked microphone is explained', async () => {

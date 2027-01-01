@@ -1,11 +1,14 @@
 import { useId } from 'react';
 import type { Language } from './api';
+import { Waveform } from './Waveform';
 
 export type PersonState = 'idle' | 'recording' | 'waiting';
 
 interface Props {
   label: string;
-  tone: 'night' | 'sun';
+  voice: 'sun' | 'sky';
+  /** True while the words are with this person, which fills the panel with colour. */
+  lit: boolean;
   languages: Language[];
   language: string;
   onLanguage: (code: string) => void;
@@ -14,18 +17,21 @@ interface Props {
   seconds: number;
   limit: number;
   caption?: string;
+  hint?: string;
   spoke: boolean;
+  levels: number[];
+  played?: number;
   onTalk: () => void;
 }
 
 export function Person(props: Props) {
-  const { label, languages, language, state, seconds, caption } = props;
+  const { label, languages, language, state, caption } = props;
   const id = useId();
   const name = languages.find((item) => item.code === language)?.name ?? '';
-  const clock = `0:${String(seconds).padStart(2, '0')}`;
+  const clock = `0:${String(props.seconds).padStart(2, '0')}`;
 
   return (
-    <section className={`person ${props.tone}`} aria-label={label}>
+    <section className={`person ${props.voice}${props.lit ? ' lit' : ''}`} aria-label={label}>
       <div className="language">
         <label htmlFor={id}>{label}</label>
         <select
@@ -41,14 +47,18 @@ export function Person(props: Props) {
           ))}
         </select>
       </div>
-      <p
-        className={props.spoke ? 'caption spoken' : 'caption'}
-        lang={language}
-        aria-live="polite"
-        data-long={(caption?.length ?? 0) > 90 || undefined}
-      >
-        {caption}
-      </p>
+      <div className="words">
+        <p
+          className={props.spoke ? 'caption spoken' : 'caption'}
+          lang={language}
+          aria-live="polite"
+          data-long={(caption?.length ?? 0) > 90 || undefined}
+        >
+          {caption}
+        </p>
+        {!caption && props.hint && <p className="hint">{props.hint}</p>}
+      </div>
+      <Waveform levels={props.levels} played={props.played} />
       <button
         type="button"
         className={state === 'recording' ? 'talk recording' : 'talk'}

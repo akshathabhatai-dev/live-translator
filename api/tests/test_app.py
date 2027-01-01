@@ -239,6 +239,7 @@ def test_speech_and_key_are_never_logged(caplog: pytest.LogCaptureFixture) -> No
 def test_config_lists_languages_without_the_key() -> None:
     response = client(Fake()).get("/api/config")
     assert [item["code"] for item in response.json()["languages"]] == list(LANGUAGES)
+    assert response.json()["models"] == ["stt", "chat", "tts"]
     assert KEY not in response.text
     assert response.headers["cache-control"] == "no-store"
 

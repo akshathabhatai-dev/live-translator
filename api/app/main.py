@@ -149,6 +149,11 @@ def create_app(
         return {
             "ready": bool(settings.api_key),
             "maxSeconds": MAX_SECONDS,
+            "models": [
+                settings.transcribe_model,
+                settings.translate_model,
+                settings.speech_model,
+            ],
             "languages": [asdict(language) for language in LANGUAGES.values()],
         }
 

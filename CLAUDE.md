@@ -10,6 +10,7 @@ Stack: Python 3.13 (FastAPI), React 19 with Vite and TypeScript, OpenRouter for 
 - `api/app/audio.py`: checks on a recording before any paid call
 - `api/app/config.py`: settings from `.env`, and the list of languages
 - `ui/src/App.tsx`: the state of a turn; `recorder.ts` and `wav.ts` turn the microphone into WAV
+- `ui/src/Waveform.tsx`, `Trace.tsx`: the sound pictures and the timeline of each step, drawn only from real data
 - `e2e/`: browser tests, run against a fake OpenRouter
 
 ## Commands (Docker only)
@@ -19,6 +20,7 @@ See the `run-and-test` skill. App: <http://localhost:4210>
 - One image serves both the API and the built page. There is no hot reload: rebuild after a change.
 - `/api/translate` streams server-sent events: `transcript`, `translation`, `speech`, or `error`.
 - Error messages are written for the user and shown as they are. Never put speech or API replies in logs.
+- Colour follows the words: the panel that has them is `lit`. Left is `sun`, right is `sky`, everywhere on the page.
 - Add a language in `config.py` only. The page reads the list from `/api/config`.
 
 ## Watch out

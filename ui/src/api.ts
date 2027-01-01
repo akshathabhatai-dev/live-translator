@@ -7,6 +7,8 @@ export interface Language {
 export interface Config {
   ready: boolean;
   maxSeconds: number;
+  /** The models that hear, translate and speak, in that order. */
+  models: string[];
   languages: Language[];
 }
 
