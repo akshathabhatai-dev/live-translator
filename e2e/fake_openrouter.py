@@ -5,6 +5,7 @@ import io
 import json
 import math
 import struct
+import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -24,19 +25,25 @@ def tone() -> bytes:
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        self.reply(b"ok", "text/plain")
+        if self.path.startswith("/generation"):
+            self.reply_json({"data": {"total_cost": 0.0021}})
+        else:
+            self.reply(b"ok", "text/plain")
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        time.sleep(0.2)  # So each step shows as running for a moment.
         if self.path == "/audio/transcriptions":
             with wave.open(io.BytesIO(base64.b64decode(body["input_audio"]["data"]))) as file:
                 seconds = file.getnframes() / file.getframerate()
                 good = file.getframerate() == 16000 and 0.8 < seconds < 8
             text = HEARD[body["language"]] if good else f"unexpected audio: {seconds:.2f} s"
-            self.reply_json({"text": text})
+            self.reply_json({"text": text, "usage": {"cost": 0.0002}})
         elif self.path == "/chat/completions":
             text = body["messages"][-1]["content"]
-            self.reply_json({"choices": [{"message": {"content": TRANSLATED.get(text, text)}}]})
+            usage = {"cost": 0.0013, "prompt_tokens": 171, "completion_tokens": 96}
+            choices = [{"message": {"content": TRANSLATED.get(text, text)}}]
+            self.reply_json({"choices": choices, "usage": usage})
         else:
             self.reply(tone(), "audio/wav")
 
@@ -46,6 +53,7 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, data: bytes, kind: str) -> None:
         self.send_response(200)
         self.send_header("content-type", kind)
+        self.send_header("x-generation-id", "gen-test")
         self.send_header("content-length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

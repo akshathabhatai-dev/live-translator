@@ -51,8 +51,8 @@ class Settings:
         return cls(
             api_key=_env("OPENROUTER_API_KEY", ""),
             base_url=_env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
-            transcribe_model=_env("TRANSCRIBE_MODEL", "openai/whisper-large-v3-turbo"),
-            translate_model=_env("TRANSLATE_MODEL", "google/gemini-helium"),
+            transcribe_model=_env("TRANSCRIBE_MODEL", "microsoft/mai-transcribe-2.5"),
+            translate_model=_env("TRANSLATE_MODEL", "anthropic/claude-sonnet-5.6"),
             translate_effort=_env("TRANSLATE_EFFORT", "minimal"),
             speech_model=_env("SPEECH_MODEL", "google/gemini-3.8-flash-lite-tts"),
             speech_voice=_env("SPEECH_VOICE", "Kore"),

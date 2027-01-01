@@ -102,20 +102,29 @@ async def run_turn(
 ) -> AsyncIterator[str]:
     """Sends each result as soon as it exists, so captions show before the voice is ready."""
     try:
-        text, ms = await timed(client.transcribe(wav, source))
-        if not text:
+        heard, ms = await timed(client.transcribe(wav, source))
+        if not heard.text:
             yield event("error", message="No speech heard. Try again a little closer.")
             return
-        yield event("transcript", text=text, ms=ms)
+        yield event("transcript", text=heard.text, ms=ms, cost=heard.cost)
 
-        translation, ms = await timed(client.translate(text, source, target))
-        if not translation:
+        translation, ms = await timed(client.translate(heard.text, source, target))
+        if not translation.text:
             yield event("error", message="No translation came back. Try again.")
             return
-        yield event("translation", text=translation, ms=ms)
+        yield event(
+            "translation",
+            text=translation.text,
+            ms=ms,
+            cost=translation.cost,
+            tokensIn=translation.tokens_in,
+            tokensOut=translation.tokens_out,
+        )
 
-        speech, ms = await timed(client.speak(translation))
-        yield event("speech", audio=base64.b64encode(speech).decode(), mime=audio_type, ms=ms)
+        speech, ms = await timed(client.speak(translation.text))
+        audio = base64.b64encode(speech.audio).decode()
+        yield event("speech", audio=audio, mime=audio_type, ms=ms)
+        yield event("cost", cost=await client.speech_cost(speech))
     except OpenRouterError as error:
         yield event("error", message=str(error))
 
@@ -149,6 +158,11 @@ def create_app(
         return {
             "ready": bool(settings.api_key),
             "maxSeconds": MAX_SECONDS,
+            "models": [
+                settings.transcribe_model,
+                settings.translate_model,
+                settings.speech_model,
+            ],
             "languages": [asdict(language) for language in LANGUAGES.values()],
         }
 

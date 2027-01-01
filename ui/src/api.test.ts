@@ -29,6 +29,16 @@ test('reads events even when a chunk splits a letter in half', async () => {
   expect(fetch.mock.calls[0]?.[0]).toBe('/api/translate?source=en&target=hi');
 });
 
+test('a stream that ends after the voice is complete, whatever follows it', async () => {
+  reply(
+    encode('data: {"type":"speech","audio":"","mime":"audio/wav","ms":1}\n\n'),
+    encode('data: {"type":"cost","cost":0.002}\n\n'),
+  );
+  const events: TurnEvent[] = [];
+  await translateTurn(wav, 'en', 'hi', (event) => events.push(event));
+  expect(events.at(-1)).toEqual({ type: 'cost', cost: 0.002 });
+});
+
 test('reports a stream that ends early', async () => {
   reply(encode('data: {"type":"transcript","text":"Hi","ms":5}\n\n'));
   await expect(translateTurn(wav, 'en', 'hi', () => {})).rejects.toThrow('connection dropped');

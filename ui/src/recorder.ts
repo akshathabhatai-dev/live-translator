@@ -1,6 +1,11 @@
+import type { Sound } from './spectrum';
 import { encodeWav, SAMPLE_RATE, toMono } from './wav';
 
 export interface Recording {
+  /** The loudest sound in the last moment, from 0 to 1. */
+  level: () => number;
+  /** The last moment of sound, for the spectrum. */
+  sound: () => Sound;
   /** Stops the microphone and returns what was said as WAV. */
   finish: () => Promise<Blob>;
   cancel: () => void;
@@ -26,7 +31,13 @@ export async function startRecording(maxSeconds: number): Promise<Recording> {
     throw new Error('The microphone could not start. Close other apps using it, then try again.');
   }
 
+  const meter = new AudioContext();
+  const analyser = new AnalyserNode(meter, { fftSize: 8192 });
+  meter.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+
   const release = () => {
+    meter.close().catch(() => {});
     for (const track of stream.getTracks()) track.stop();
   };
   const chunks: Blob[] = [];
@@ -38,6 +49,14 @@ export async function startRecording(maxSeconds: number): Promise<Recording> {
   recorder.start();
 
   return {
+    level() {
+      analyser.getFloatTimeDomainData(samples);
+      return samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+    },
+    sound() {
+      analyser.getFloatTimeDomainData(samples);
+      return { samples, rate: meter.sampleRate };
+    },
     async finish() {
       if (recorder.state !== 'inactive') recorder.stop();
       await stopped;
