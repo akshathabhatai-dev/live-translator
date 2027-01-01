@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from app.config import LANGUAGES, Settings
 from app.limits import RateLimit
 from app.main import create_app
+from app.openrouter import OpenRouter
 
 KEY = "test-key"
 URL = "/api/translate?source=en&target=hi"
@@ -41,10 +42,16 @@ class Fake:
 
     def __init__(self, **replies: httpx.Response | Exception) -> None:
         self.replies = replies
+        self.lookups: list[str] = []
         self.calls: list[tuple[str, dict[str, Any], httpx.Headers]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         step = request.url.path.rsplit("/", 1)[-1]
+        if step == "generation":
+            self.lookups.append(request.url.params["id"])
+            ready = len(self.lookups) >= 3
+            cost = httpx.Response(200, json={"data": {"total_cost": 0.002}})
+            return self.replies.get(step) or (cost if ready else httpx.Response(404))  # type: ignore[return-value]
         self.calls.append((step, json.loads(request.content), request.headers))
         reply = self.replies.get(step)
         if isinstance(reply, Exception):
@@ -52,10 +59,12 @@ class Fake:
         if reply is not None:
             return reply
         if step == "transcriptions":
-            return httpx.Response(200, json={"text": " Good morning "})
+            return httpx.Response(200, json={"text": " Good morning ", "usage": {"cost": 0.0001}})
         if step == "completions":
-            return httpx.Response(200, json={"choices": [{"message": {"content": "सुप्रभात"}}]})
-        return httpx.Response(200, content=b"RIFFvoice")
+            usage = {"cost": 0.0005, "prompt_tokens": 170, "completion_tokens": 9}
+            choices = [{"message": {"content": "सुप्रभात"}}]
+            return httpx.Response(200, json={"choices": choices, "usage": usage})
+        return httpx.Response(200, content=b"RIFFvoice", headers={"x-generation-id": "gen-1"})
 
 
 def client(fake: Handler, ui: Path = Path("/none"), **changes: Any) -> TestClient:
@@ -74,6 +83,11 @@ def client(fake: Handler, ui: Path = Path("/none"), **changes: Any) -> TestClien
     return TestClient(create_app(Settings(**values | changes), httpx.MockTransport(fake), ui))
 
 
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(OpenRouter, "cost_wait", 0)
+
+
 def events(response: httpx.Response) -> list[dict[str, Any]]:
     assert response.status_code == 200, response.text
     return [json.loads(part[6:]) for part in response.text.split("\n\n") if part]
@@ -82,12 +96,17 @@ def events(response: httpx.Response) -> list[dict[str, Any]]:
 def test_turn_returns_captions_then_speech() -> None:
     fake = Fake()
     response = client(fake).post(URL, content=recording(), headers=WAV)
-    transcript, translation, speech = events(response)
+    transcript, translation, speech, cost = events(response)
     assert (transcript["type"], transcript["text"]) == ("transcript", "Good morning")
     assert (translation["type"], translation["text"]) == ("translation", "सुप्रभात")
     assert base64.b64decode(speech["audio"]) == b"RIFFvoice"
     assert speech["mime"] == "audio/wav"
     assert all(isinstance(e["ms"], int) for e in (transcript, translation, speech))
+    assert transcript["cost"] == 0.0001
+    assert [translation[k] for k in ("cost", "tokensIn", "tokensOut")] == [0.0005, 170, 9]
+    # Published late, so it was asked for until it appeared.
+    assert cost == {"type": "cost", "cost": 0.002}
+    assert fake.lookups == ["gen-1"] * 3
     # Compressing the stream would hold captions back.
     assert "content-encoding" not in response.headers
 
@@ -151,7 +170,7 @@ def test_bad_recordings_cost_nothing(body: bytes, status: int, message: str) -> 
 @pytest.mark.parametrize("seconds", [0.3, 30])
 def test_recordings_at_the_limits_are_accepted(seconds: float) -> None:
     response = client(Fake()).post(URL, content=recording(seconds), headers=WAV)
-    assert len(events(response)) == 3
+    assert len(events(response)) == 4
 
 
 @pytest.mark.parametrize("kind", ["text/plain", "application/x-www-form-urlencoded", ""])
@@ -225,6 +244,22 @@ def test_empty_translation_is_an_error(content: str | None) -> None:
     )
     result = events(client(fake).post(URL, content=recording(), headers=WAV))
     assert [e["type"] for e in result] == ["transcript", "error"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(404),
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json={"data": {"total_cost": "<b>free</b>"}}),
+    ],
+)
+def test_an_unknown_cost_never_spoils_the_turn(reply: httpx.Response) -> None:
+    fake = Fake(generation=reply)
+    *_, speech, cost = events(client(fake).post(URL, content=recording(), headers=WAV))
+    assert speech["type"] == "speech"
+    assert cost == {"type": "cost", "cost": None}
+    assert len(fake.lookups) <= OpenRouter.cost_tries
 
 
 def test_speech_and_key_are_never_logged(caplog: pytest.LogCaptureFixture) -> None:

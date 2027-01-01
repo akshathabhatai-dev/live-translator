@@ -39,6 +39,14 @@ test('a spoken turn is heard, translated and played, in both directions', async 
   await expectAccessible(page);
 
   expect(await tallest('Right speaker')).toBeGreaterThan(10);
+  // The spectrum has been drawn from the recording.
+  const inked = await page.locator('canvas').evaluate((canvas) => {
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    return data.some((value) => value > 0);
+  });
+  expect(inked).toBe(true);
+  // All three costs, the last of which arrives after the voice.
+  await expect(page.locator('.stats')).toContainText('$0.0036');
 
   await page.getByRole('button', { name: 'Speak Hindi' }).click();
   await expect(finish).toContainText('0:01');

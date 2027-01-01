@@ -13,9 +13,18 @@ export interface Config {
 }
 
 export type TurnEvent =
-  | { type: 'transcript'; text: string; ms: number }
-  | { type: 'translation'; text: string; ms: number }
+  | { type: 'transcript'; text: string; ms: number; cost: number | null }
+  | {
+      type: 'translation';
+      text: string;
+      ms: number;
+      cost: number | null;
+      tokensIn: number | null;
+      tokensOut: number | null;
+    }
   | { type: 'speech'; audio: string; mime: string; ms: number }
+  /** The voice's cost in US dollars, which OpenRouter publishes some seconds later. */
+  | { type: 'cost'; cost: number | null }
   | { type: 'error'; message: string };
 
 const UNREACHABLE = 'Could not reach the app. Check that its container is running.';
@@ -62,7 +71,7 @@ export async function translateTurn(
     waiting = parts.pop() ?? '';
     for (const part of parts) {
       const event: TurnEvent = JSON.parse(part.slice('data: '.length));
-      finished = event.type === 'speech' || event.type === 'error';
+      finished ||= event.type === 'speech' || event.type === 'error';
       onEvent(event);
     }
     if (done) break;
