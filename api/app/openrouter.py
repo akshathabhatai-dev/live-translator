@@ -112,7 +112,5 @@ class OpenRouter:
         try:
             text = read().strip()
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
-            raise OpenRouterError(
-                "The AI service sent an answer the app could not use."
-            ) from error
+            raise OpenRouterError("The AI service sent an answer the app could not use.") from error
         return str(text[:MAX_TEXT])

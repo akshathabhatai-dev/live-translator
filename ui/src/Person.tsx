@@ -53,7 +53,9 @@ export function Person(props: Props) {
         type="button"
         className={state === 'recording' ? 'talk recording' : 'talk'}
         disabled={props.disabled}
-        onClick={props.onTalk}
+        // Not "disabled" while waiting: that would drop keyboard focus mid-turn.
+        aria-disabled={state === 'waiting'}
+        onClick={state === 'waiting' ? undefined : props.onTalk}
       >
         {state === 'recording' ? (
           <>

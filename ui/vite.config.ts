@@ -3,5 +3,5 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react()],
-  test: { environment: 'jsdom', restoreMocks: true, unstubGlobals: true },
+  test: { environment: 'jsdom', restoreMocks: true, mockReset: true, unstubGlobals: true },
 });

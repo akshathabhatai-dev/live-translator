@@ -50,7 +50,10 @@ test('a turn shows both captions, the times, and plays the voice', async () => {
   );
   render(<App />);
   await userEvent.click(await button(/Speak English/));
-  expect((await button(/Speak Hindi/)).disabled).toBe(true);
+  const theirs = await button(/Speak Hindi/);
+  expect(theirs.getAttribute('aria-disabled')).toBe('true');
+  await userEvent.click(theirs);
+  expect(startRecording).toHaveBeenCalledOnce();
   await userEvent.click(await button(/Tap to finish/));
 
   expect((await screen.findByText('सुप्रभात')).lang).toBe('hi');
@@ -115,6 +118,8 @@ test('recording stops by itself at the limit', async () => {
   render(<App />);
   await act(() => vi.advanceTimersByTimeAsync(0));
   fireEvent.click(screen.getByRole('button', { name: /Speak English/ }));
+  // Lets recording begin, so the timer starts before time moves on.
+  await act(() => vi.advanceTimersByTimeAsync(0));
   await act(() => vi.advanceTimersByTimeAsync(29_000));
   expect(finish).not.toHaveBeenCalled();
   await act(() => vi.advanceTimersByTimeAsync(1_000));

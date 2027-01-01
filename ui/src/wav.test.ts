@@ -1,3 +1,5 @@
+// @vitest-environment node
+// jsdom has its own Blob, which Response cannot read.
 import { expect, test } from 'vitest';
 import { encodeWav, toMono } from './wav';
 

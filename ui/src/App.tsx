@@ -147,7 +147,7 @@ export function App() {
             language={languages[side]}
             onLanguage={(code) => choose(side, code)}
             state={stateOf(side)}
-            disabled={!config?.ready || stateOf(side) === 'waiting'}
+            disabled={!config?.ready}
             seconds={seconds}
             limit={limit}
             caption={turn && (turn.speaker === side ? turn.transcript : turn.translation)}

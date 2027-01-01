@@ -106,31 +106,37 @@ def test_openrouter_receives_the_right_requests() -> None:
     assert tts == {"model": "tts", "input": "सुप्रभात", "voice": "Kore", "response_format": "wav"}
 
 
-@pytest.mark.parametrize("url", [
-    "/api/translate?source=xx&target=hi",
-    "/api/translate?source=en&target=",
-    "/api/translate?source=en&target=en",
-    "/api/translate?source=en",
-    "/api/translate?source=en&target=%3Cscript%3E",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/api/translate?source=xx&target=hi",
+        "/api/translate?source=en&target=",
+        "/api/translate?source=en&target=en",
+        "/api/translate?source=en",
+        "/api/translate?source=en&target=%3Cscript%3E",
+    ],
+)
 def test_bad_languages_are_refused(url: str) -> None:
     fake = Fake()
     assert client(fake).post(url, content=recording(), headers=WAV).status_code == 422
     assert not fake.calls
 
 
-@pytest.mark.parametrize(("body", "status", "message"), [
-    (b"", 422, "not a valid WAV"),
-    (b"<script>alert(1)</script>", 422, "not a valid WAV"),
-    (recording()[:30], 422, "not a valid WAV"),
-    (recording(rate=44_100), 422, "16 kHz mono"),
-    (recording(channels=2), 422, "16 kHz mono"),
-    (recording(0.29), 422, "too short"),
-    (recording(0), 422, "too short"),
-    (recording(peak=100), 422, "No speech heard"),
-    (recording(30.51), 422, "under 30 seconds"),
-    (recording(32), 413, "under 30 seconds"),
-])
+@pytest.mark.parametrize(
+    ("body", "status", "message"),
+    [
+        (b"", 422, "not a valid WAV"),
+        (b"<script>alert(1)</script>", 422, "not a valid WAV"),
+        (recording()[:30], 422, "not a valid WAV"),
+        (recording(rate=44_100), 422, "16 kHz mono"),
+        (recording(channels=2), 422, "16 kHz mono"),
+        (recording(0.29), 422, "too short"),
+        (recording(0), 422, "too short"),
+        (recording(peak=100), 422, "No speech heard"),
+        (recording(30.51), 422, "under 30 seconds"),
+        (recording(32), 413, "under 30 seconds"),
+    ],
+)
 def test_bad_recordings_cost_nothing(body: bytes, status: int, message: str) -> None:
     fake = Fake()
     response = client(fake).post(URL, content=body, headers=WAV)
@@ -177,17 +183,20 @@ def test_rate_limit_recovers_after_a_minute() -> None:
     assert limit.allow()
 
 
-@pytest.mark.parametrize(("reply", "message"), [
-    (httpx.Response(401, text="secret detail"), "rejected the API key"),
-    (httpx.Response(402), "out of credit"),
-    (httpx.Response(429), "busy"),
-    (httpx.Response(500), "error 500"),
-    (httpx.ReadTimeout("slow"), "took too long"),
-    (httpx.ConnectError("down"), "Could not reach"),
-    (httpx.Response(200, text="not json"), "could not use"),
-    (httpx.Response(200, json={"text": None}), "could not use"),
-    (httpx.Response(200, json={"text": "  "}), "No speech heard"),
-])
+@pytest.mark.parametrize(
+    ("reply", "message"),
+    [
+        (httpx.Response(401, text="secret detail"), "rejected the API key"),
+        (httpx.Response(402), "out of credit"),
+        (httpx.Response(429), "busy"),
+        (httpx.Response(500), "error 500"),
+        (httpx.ReadTimeout("slow"), "took too long"),
+        (httpx.ConnectError("down"), "Could not reach"),
+        (httpx.Response(200, text="not json"), "could not use"),
+        (httpx.Response(200, json={"text": None}), "could not use"),
+        (httpx.Response(200, json={"text": "  "}), "No speech heard"),
+    ],
+)
 def test_transcription_failures_are_explained(
     reply: httpx.Response | Exception, message: str
 ) -> None:
@@ -207,7 +216,9 @@ def test_captions_survive_when_the_voice_fails() -> None:
 
 @pytest.mark.parametrize("content", [None, ""])
 def test_empty_translation_is_an_error(content: str | None) -> None:
-    fake = Fake(completions=httpx.Response(200, json={"choices": [{"message": {"content": content}}]}))
+    fake = Fake(
+        completions=httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+    )
     result = events(client(fake).post(URL, content=recording(), headers=WAV))
     assert [e["type"] for e in result] == ["transcript", "error"]
 

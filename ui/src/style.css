@@ -131,6 +131,7 @@ button {
 }
 
 button:disabled,
+button[aria-disabled="true"],
 select:disabled {
   opacity: 0.55;
   cursor: default;
